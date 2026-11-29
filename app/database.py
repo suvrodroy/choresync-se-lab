@@ -74,6 +74,19 @@ def init_db(db_path: str | None = None) -> None:
                 FOREIGN KEY (chore_id) REFERENCES chores(id),
                 FOREIGN KEY (depends_on_id) REFERENCES chores(id)
             );
+
+            CREATE TABLE IF NOT EXISTS activity_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                actor_id INTEGER NOT NULL,
+                chore_id INTEGER NOT NULL,
+                event_type TEXT NOT NULL,
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (group_id) REFERENCES groups(id),
+                FOREIGN KEY (actor_id) REFERENCES users(id),
+                FOREIGN KEY (chore_id) REFERENCES chores(id)
+            );
             """
         )
         conn.commit()

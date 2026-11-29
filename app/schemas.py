@@ -229,6 +229,44 @@ class ChoreSummaryResponse(ChoreResponse):
 ChoreSummaryResponse.model_rebuild()
 
 
+class ActivityLogResponse(BaseModel):
+    """Response payload representing an activity feed event or unlock alert."""
+
+    id: int = Field(..., ge=1, description="Unique numeric activity log ID.", examples=[1])
+    group_id: int = Field(..., ge=1, description="Household group ID.", examples=[1])
+    actor_id: int = Field(..., ge=1, description="User ID who triggered the event.", examples=[2])
+    chore_id: int = Field(..., ge=1, description="Related chore ID.", examples=[10])
+    event_type: str = Field(
+        ...,
+        description="Event classification such as 'CHORE_COMPLETED' or 'UNLOCKED'.",
+        examples=["CHORE_COMPLETED"],
+    )
+    message: str = Field(
+        ...,
+        description="Human-readable description of the activity event.",
+        examples=["Chore 'Sweep floor' completed by user 2."],
+    )
+    created_at: str = Field(
+        ...,
+        description="UTC timestamp when the event was recorded.",
+        examples=["2026-11-29 14:10:00"],
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "id": 1,
+                "group_id": 1,
+                "actor_id": 2,
+                "chore_id": 10,
+                "event_type": "CHORE_COMPLETED",
+                "message": "Chore 'Sweep floor' completed by user 2.",
+                "created_at": "2026-11-29 14:10:00",
+            }
+        }
+    )
+
+
 class ChoreDependencyCreate(BaseModel):
     """Request payload for linking a prerequisite chore."""
 
@@ -253,6 +291,58 @@ class ChoreDependencyResponse(BaseModel):
             "example": {
                 "chore_id": 2,
                 "depends_on_id": 1,
+            }
+        }
+    )
+
+
+class LeaderboardEntryResponse(BaseModel):
+    """Single ranked member entry on a group contribution leaderboard."""
+
+    rank: int = Field(..., ge=1, description="1-based position on the leaderboard.", examples=[1])
+    user_id: int = Field(..., ge=1, description="Member user ID.", examples=[2])
+    username: str = Field(..., description="Member username.", examples=["bob"])
+    display_name: str = Field(..., description="Member display name.", examples=["Bob Lee"])
+    completed_count: int = Field(..., ge=0, description="Total completed chores by this member.", examples=[4])
+    total_points: int = Field(..., ge=0, description="Total difficulty points earned by this member.", examples=[18])
+    score: int = Field(..., ge=0, description="Active ranking score according to the selected strategy.", examples=[18])
+
+
+class LeaderboardResponse(BaseModel):
+    """Group contribution leaderboard computed via the selected ranking strategy."""
+
+    group_id: int = Field(..., ge=1, description="Household group ID.", examples=[1])
+    mode: str = Field(..., description="Ranking strategy used ('count' or 'weighted').", examples=["weighted"])
+    entries: list[LeaderboardEntryResponse] = Field(
+        default_factory=list,
+        description="Members ordered from highest score to lowest score.",
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "group_id": 1,
+                "mode": "weighted",
+                "entries": [
+                    {
+                        "rank": 1,
+                        "user_id": 2,
+                        "username": "bob",
+                        "display_name": "Bob Lee",
+                        "completed_count": 2,
+                        "total_points": 15,
+                        "score": 15,
+                    },
+                    {
+                        "rank": 2,
+                        "user_id": 1,
+                        "username": "alice",
+                        "display_name": "Alice Smith",
+                        "completed_count": 3,
+                        "total_points": 9,
+                        "score": 9,
+                    },
+                ],
             }
         }
     )

@@ -2,6 +2,12 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.patterns.observer import (
+    ActivityLogObserver,
+    ChoreEventPublisher,
+    DependencyUnlockObserver,
+)
+from app.repositories.activity_repo import ActivityRepository
 from app.repositories.chore_repo import ChoreRepository
 from app.repositories.user_repo import UserRepository
 from app.schemas import (
@@ -23,10 +29,20 @@ router = APIRouter(tags=["Chores"])
 
 
 def get_chore_service() -> ChoreService:
-    """Dependency provider returning a ChoreService wired to SQLite."""
+    """Dependency provider returning a ChoreService wired to SQLite and activity observers."""
+    chore_repo = ChoreRepository()
+    user_repo = UserRepository()
+    activity_repo = ActivityRepository()
+    publisher = ChoreEventPublisher(
+        observers=[
+            ActivityLogObserver(activity_repo=activity_repo),
+            DependencyUnlockObserver(chore_repo=chore_repo, activity_repo=activity_repo),
+        ]
+    )
     return ChoreService(
-        chore_repo=ChoreRepository(),
-        user_repo=UserRepository(),
+        chore_repo=chore_repo,
+        user_repo=user_repo,
+        publisher=publisher,
     )
 
 
