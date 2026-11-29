@@ -66,6 +66,13 @@ class UserRepository:
             ).fetchone()
             return dict(row) if row else None
 
+    def list_groups(self) -> list[dict]:
+        with get_connection(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT id, name, created_by FROM groups ORDER BY id"
+            ).fetchall()
+            return [dict(row) for row in rows]
+
     def add_member(self, group_id: int, user_id: int) -> dict:
         with get_connection(self.db_path) as conn:
             conn.execute(

@@ -48,6 +48,9 @@ class UserService:
         members = self.user_repo.get_group_members(group_id)
         return {**group, "members": members}
 
+    def list_groups(self) -> list[dict]:
+        return self.user_repo.list_groups()
+
     def add_member_to_group(self, group_id: int, user_id: int) -> dict:
         if self.user_repo.get_group_by_id(group_id) is None:
             raise LookupError(f"Group {group_id} not found.")

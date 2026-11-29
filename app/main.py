@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database import init_db
-from app.routers import activity, chores, stats, users
+from app.routers import activity, chores, stats, users, web
 
 OPENAPI_TAGS = [
     {
@@ -42,6 +42,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(web.router)
 app.include_router(users.router)
 app.include_router(chores.router)
 app.include_router(stats.router)

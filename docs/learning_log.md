@@ -21,3 +21,10 @@
   - Merged `origin/main` (Module 3 dependency engine) into `feature/activity-observer`, resolving schema and SQLite table conflicts in `app/database.py` (`chore_dependencies` + `activity_logs`) and `app/schemas.py`.
   - Merged `origin/feature/leaderboard-strategy` (Module 4 Strategy pattern), resolving conflicts in `app/main.py` (retaining both `stats.router` and `activity.router` with their OpenAPI tags), `app/schemas.py` (retaining `ActivityLogResponse`, `ChoreDependency*`, and `Leaderboard*` schemas), and `README.md` (preserving both bullet points under `## Implemented Modules`).
 - Verified all unit tests across all 5 modules pass together after conflict resolution.
+
+## 2026-11-29 — Jinja2 Web UI, Headless Selenium E2E & GitHub Actions CI
+
+- Built the server-rendered Jinja2 dashboard (`app/templates/index.html` + `app/routers/web.py`) using Post-Redirect-Get (`303 See Other`) forms, marked `include_in_schema=False` so Swagger `/docs` remains dedicated to the REST API.
+- Verified `app/database.py` resolves `DB_PATH` dynamically via `os.environ.get("DB_PATH", "choresync.db")` per connection/initialization, enabling isolated temporary SQLite databases for E2E tests.
+- Configured headless Chrome Selenium E2E tests (`tests/e2e/test_ui.py` with `--headless=new`, `--no-sandbox`, `--disable-dev-shm-usage`) spinning up a live `uvicorn` server on `127.0.0.1:8765` in a background thread.
+- Added GitHub Actions CI (`.github/workflows/ci.yml`) on Python 3.12 with `browser-actions/setup-chrome@v1` to run unit tests with branch coverage (`--cov=app --cov-branch`) and headless Selenium E2E tests automatically on pushes and PRs to `main`.

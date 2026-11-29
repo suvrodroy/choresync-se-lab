@@ -2,21 +2,28 @@
 
 import os
 import sqlite3
+from collections.abc import Generator
+from contextlib import contextmanager
 from pathlib import Path
 
 
 def get_db_path() -> str:
     """Return the configured SQLite database file path."""
-    return os.environ.get("DB_PATH", "choresync.db")
+    return os.getenv("DB_PATH", "choresync.db")
 
 
-def get_connection(db_path: str | None = None) -> sqlite3.Connection:
-    """Open a SQLite connection with row factory and foreign keys enabled."""
+@contextmanager
+def get_connection(db_path: str | None = None) -> Generator[sqlite3.Connection, None, None]:
+    """Yield a SQLite connection with row factory and foreign keys enabled, closing on exit."""
     target_path = db_path or get_db_path()
     conn = sqlite3.connect(target_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
 
 
 def init_db(db_path: str | None = None) -> None:

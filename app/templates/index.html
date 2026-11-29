@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChoreSync Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dde3ea;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --success-bg: #dcfce7;
+      --success-text: #166534;
+      --warn-bg: #fef3c7;
+      --warn-text: #92400e;
+      --danger-bg: #fee2e2;
+      --danger-text: #991b1b;
+      --info-bg: #dbeafe;
+      --info-text: #1e40af;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      background: #111827;
+      color: #fff;
+      padding: 1rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    header h1 { margin: 0; font-size: 1.35rem; }
+    header a { color: #93c5fd; text-decoration: none; font-size: 0.9rem; }
+    .container { max-width: 1200px; margin: 1.25rem auto; padding: 0 1rem; }
+    .banner {
+      padding: 0.75rem 1rem;
+      border-radius: 6px;
+      margin-bottom: 1rem;
+      font-weight: 500;
+    }
+    .banner-notice { background: var(--success-bg); color: var(--success-text); }
+    .banner-error { background: var(--danger-bg); color: var(--danger-text); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    .card h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.05rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.45rem;
+    }
+    form.stack { display: flex; flex-direction: column; gap: 0.55rem; }
+    label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+    input, select, button {
+      font: inherit;
+      padding: 0.45rem 0.6rem;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+    }
+    button {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover { background: var(--primary-hover); }
+    button:disabled {
+      background: #9ca3af;
+      border-color: #9ca3af;
+      cursor: not-allowed;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge-done { background: var(--success-bg); color: var(--success-text); }
+    .badge-locked { background: var(--danger-bg); color: var(--danger-text); }
+    .badge-unlocked { background: var(--info-bg); color: var(--info-text); }
+    .badge-points { background: var(--warn-bg); color: var(--warn-text); }
+    .chore-item {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.75rem;
+      margin-bottom: 0.65rem;
+      background: #fafbfc;
+    }
+    .chore-sub { margin-left: 1.5rem; border-left: 3px solid var(--primary); }
+    .chore-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .chore-meta { font-size: 0.82rem; color: var(--muted); margin-top: 0.3rem; }
+    .inline-form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      align-items: center;
+      margin-top: 0.55rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; }
+    .mode-tabs { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .mode-tab {
+      padding: 0.3rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      text-decoration: none;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+    .mode-tab.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    ul.feed { list-style: none; padding: 0; margin: 0; }
+    ul.feed li {
+      padding: 0.55rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    .empty { color: var(--muted); font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ChoreSync Dashboard</h1>
+    <div style="display:flex; gap:1rem; align-items:center;">
+      {% if groups %}
+      <form method="get" action="/" style="display:flex; gap:0.5rem; align-items:center;">
+        <input type="hidden" name="mode" value="{{ mode }}">
+        <label for="group-selector" style="color:#d1d5db;">Active Group:</label>
+        <select id="group-selector" name="group_id" onchange="this.form.submit()">
+          {% for g in groups %}
+          <option value="{{ g.id }}" {% if selected_group and g.id == selected_group.id %}selected{% endif %}>
+            {{ g.name }}
+          </option>
+          {% endfor %}
+        </select>
+      </form>
+      {% endif %}
+      <a href="/docs">API Docs (Swagger)</a>
+    </div>
+  </header>
+
+  <main class="container">
+    {% if notice %}
+    <div id="flash-notice" class="banner banner-notice">{{ notice }}</div>
+    {% endif %}
+    {% if error %}
+    <div id="flash-error" class="banner banner-error">{{ error }}</div>
+    {% endif %}
+
+    <section class="grid">
+      <div class="card">
+        <h2>1. Create User</h2>
+        <form id="create-user-form" class="stack" method="post" action="/ui/users">
+          {% if selected_group %}
+          <input type="hidden" name="group_id" value="{{ selected_group.id }}">
+          {% endif %}
+          <input type="hidden" name="mode" value="{{ mode }}">
+          <label for="user-username">Username</label>
+          <input id="user-username" name="username" type="text" placeholder="e.g. alice" required>
+          <label for="user-display-name">Display Name</label>
+          <input id="user-display-name" name="display_name" type="text" placeholder="e.g. Alice" required>
+          <button id="create-user-btn" type="submit">Create User</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>2. Create Group</h2>
+        {% if users %}
+        <form id="create-group-form" class="stack" method="post" action="/ui/groups">
+          <input type="hidden" name="mode" value="{{ mode }}">
+          <label for="group-name">Group Name</label>
+          <input id="group-name" name="name" type="text" placeholder="e.g. Apt 4B" required>
+          <label for="group-created-by">Creator</label>
+          <select id="group-created-by" name="created_by" required>
+            {% for u in users %}
+            <option value="{{ u.id }}">{{ u.display_name }} ({{ u.username }})</option>
+            {% endfor %}
+          </select>
+          <button id="create-group-btn" type="submit">Create Group</button>
+        </form>
+        {% else %}
+        <p class="empty">Create at least one user first to create a group.</p>
+        {% endif %}
+      </div>
+
+      <div class="card">
+        <h2>3. Add Member to Group</h2>
+        {% if selected_group and users %}
+        <form id="add-member-form" class="stack" method="post" action="/ui/groups/members">
+          <input type="hidden" name="group_id" value="{{ selected_group.id }}">
+          <input type="hidden" name="mode" value="{{ mode }}">
+          <label for="member-user-id">User to Add to {{ selected_group.name }}</label>
+          <select id="member-user-id" name="user_id" required>
+            {% for u in users %}
+            <option value="{{ u.id }}">{{ u.display_name }} ({{ u.username }})</option>
+            {% endfor %}
+          </select>
+          <button id="add-member-btn" type="submit">Add Member</button>
+        </form>
+        <p class="chore-meta" id="group-members-list">
+          Members:
+          {% for m in members %}
+            <span class="badge badge-unlocked">{{ m.display_name }}</span>
+          {% endfor %}
+        </p>
+        {% else %}
+        <p class="empty">Select or create a group first.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    {% if selected_group %}
+    <section class="grid">
+      <div class="card">
+        <h2>Create Chore ({{ selected_group.name }})</h2>
+        <form id="create-chore-form" class="stack" method="post" action="/ui/chores">
+          <input type="hidden" name="group_id" value="{{ selected_group.id }}">
+          <input type="hidden" name="mode" value="{{ mode }}">
+          <label for="chore-title">Title</label>
+          <input id="chore-title" name="title" type="text" placeholder="e.g. Wash Rice" required>
+          <label for="chore-description">Description</label>
+          <input id="chore-description" name="description" type="text" placeholder="Optional instructions">
+          <label for="chore-points">Difficulty Points</label>
+          <input id="chore-points" name="difficulty_points" type="number" min="1" max="100" value="3" required>
+          <label for="chore-parent">Parent Chore (Optional Sub-chore)</label>
+          <select id="chore-parent" name="parent_id">
+            <option value="">None (Standalone Chore)</option>
+            {% for c in chores %}
+            <option value="{{ c.id }}">{{ c.title }}</option>
+            {% endfor %}
+          </select>
+          <label for="chore-created-by">Created By</label>
+          <select id="chore-created-by" name="created_by" required>
+            {% for m in members %}
+            <option value="{{ m.id }}">{{ m.display_name }}</option>
+            {% endfor %}
+          </select>
+          <button id="create-chore-btn" type="submit">Create Chore</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <h2>Link Prerequisite Dependency</h2>
+        {% if chores|length >= 2 %}
+        <form id="add-dependency-form" class="stack" method="post" action="/ui/chores/dependencies">
+          <input type="hidden" name="group_id" value="{{ selected_group.id }}">
+          <input type="hidden" name="mode" value="{{ mode }}">
+          <label for="dep-chore-id">Target Chore</label>
+          <select id="dep-chore-id" name="chore_id" required>
+            {% for c in chores %}
+            <option value="{{ c.id }}">{{ c.title }}</option>
+            {% endfor %}
+          </select>
+          <label for="dep-depends-on-id">Depends On (Prerequisite)</label>
+          <select id="dep-depends-on-id" name="depends_on_id" required>
+            {% for c in chores %}
+            <option value="{{ c.id }}">{{ c.title }}</option>
+            {% endfor %}
+          </select>
+          <button id="add-dependency-btn" type="submit">Link Prerequisite</button>
+        </form>
+        {% else %}
+        <p class="empty">Create at least two chores in this group to link prerequisites.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:1.25rem;" id="chore-board">
+      <h2>Chore Board &mdash; {{ selected_group.name }}</h2>
+      {% if chores %}
+        {% for chore in chores %}
+        <div
+          id="chore-card-{{ chore.id }}"
+          data-chore-title="{{ chore.title }}"
+          class="chore-item {% if chore.parent_id %}chore-sub{% endif %}"
+        >
+          <div class="chore-header">
+            <div>
+              <strong>{{ chore.title }}</strong>
+              {% if chore.parent_title %}
+              <span class="chore-meta">(Sub-chore of {{ chore.parent_title }})</span>
+              {% endif %}
+              <span class="badge badge-points">{{ chore.total_points }} pts</span>
+            </div>
+            <div>
+              {% if chore.completed %}
+              <span class="badge badge-done" data-chore-status="completed">Completed</span>
+              {% elif chore.is_locked %}
+              <span class="badge badge-locked" data-chore-status="locked">
+                Locked (Needs: {{ chore.incomplete_prereqs | map(attribute='title') | join(', ') }})
+              </span>
+              {% else %}
+              <span class="badge badge-unlocked" data-chore-status="unlocked">Unlocked / Ready</span>
+              {% endif %}
+            </div>
+          </div>
+
+          {% if chore.description %}
+          <div class="chore-meta">{{ chore.description }}</div>
+          {% endif %}
+
+          <div class="chore-meta">
+            Created by: <strong>{{ chore.creator_name }}</strong>
+            {% if chore.completer_name %}
+            &bull; Completed by: <strong>{{ chore.completer_name }}</strong>
+            {% endif %}
+          </div>
+
+          {% if not chore.completed %}
+          <form class="inline-form" method="post" action="/ui/chores/{{ chore.id }}/complete">
+            <input type="hidden" name="group_id" value="{{ selected_group.id }}">
+            <input type="hidden" name="mode" value="{{ mode }}">
+            <label for="complete-by-{{ chore.id }}">Complete as:</label>
+            <select id="complete-by-{{ chore.id }}" name="completed_by">
+              {% for m in members %}
+              <option value="{{ m.id }}">{{ m.display_name }}</option>
+              {% endfor %}
+            </select>
+            <button
+              id="complete-chore-btn-{{ chore.id }}"
+              type="submit"
+              {% if chore.is_locked %}disabled{% endif %}
+            >
+              Mark Complete
+            </button>
+          </form>
+          {% endif %}
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="empty">No chores yet for this group.</p>
+      {% endif %}
+    </section>
+
+    <section class="grid">
+      <div class="card" id="leaderboard-section">
+        <h2>Contribution Leaderboard</h2>
+        <div class="mode-tabs">
+          <a
+            id="mode-count-link"
+            class="mode-tab {% if mode == 'count' %}active{% endif %}"
+            href="/?group_id={{ selected_group.id }}&mode=count"
+          >Count Mode</a>
+          <a
+            id="mode-weighted-link"
+            class="mode-tab {% if mode == 'weighted' %}active{% endif %}"
+            href="/?group_id={{ selected_group.id }}&mode=weighted"
+          >Weighted Effort Mode</a>
+        </div>
+        {% if leaderboard %}
+        <table id="leaderboard-table">
+          <thead>
+            <tr>
+              <th>Rank</th>
+              <th>Member</th>
+              <th>Chores</th>
+              <th>Points</th>
+              <th>Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for entry in leaderboard %}
+            <tr data-username="{{ entry.username }}">
+              <td>#{{ entry.rank }}</td>
+              <td>{{ entry.display_name }}</td>
+              <td>{{ entry.completed_count }}</td>
+              <td>{{ entry.total_points }}</td>
+              <td><strong>{{ entry.score }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="empty">No members to rank yet.</p>
+        {% endif %}
+      </div>
+
+      <div class="card" id="activity-section">
+        <h2>Activity &amp; Unlock Feed</h2>
+        {% if activities %}
+        <ul class="feed" id="activity-feed">
+          {% for act in activities %}
+          <li>
+            <span class="badge {% if act.event_type == 'UNLOCKED' %}badge-done{% else %}badge-unlocked{% endif %}">
+              {{ act.event_type }}
+            </span>
+            {{ act.message }}
+            <div class="chore-meta">{{ act.created_at }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        <p class="empty" id="activity-feed">No activity recorded yet.</p>
+        {% endif %}
+      </div>
+    </section>
+    {% endif %}
+  </main>
+</body>
+</html>
