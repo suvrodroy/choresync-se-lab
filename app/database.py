@@ -1,0 +1,71 @@
+"""SQLite database configuration and initialization helpers."""
+
+import os
+import sqlite3
+from pathlib import Path
+
+
+def get_db_path() -> str:
+    """Return the configured SQLite database file path."""
+    return os.environ.get("DB_PATH", "choresync.db")
+
+
+def get_connection(db_path: str | None = None) -> sqlite3.Connection:
+    """Open a SQLite connection with row factory and foreign keys enabled."""
+    target_path = db_path or get_db_path()
+    conn = sqlite3.connect(target_path, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON;")
+    return conn
+
+
+def init_db(db_path: str | None = None) -> None:
+    """Initialize required ChoreSync tables in the SQLite database."""
+    target_path = db_path or get_db_path()
+    if target_path != ":memory:":
+        parent = Path(target_path).parent
+        if str(parent) not in ("", "."):
+            parent.mkdir(parents=True, exist_ok=True)
+
+    with get_connection(target_path) as conn:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                display_name TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                created_by INTEGER NOT NULL,
+                FOREIGN KEY (created_by) REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS group_members (
+                group_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                PRIMARY KEY (group_id, user_id),
+                FOREIGN KEY (group_id) REFERENCES groups(id),
+                FOREIGN KEY (user_id) REFERENCES users(id)
+            );
+
+            CREATE TABLE IF NOT EXISTS chores (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                parent_id INTEGER NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                difficulty_points INTEGER NOT NULL DEFAULT 1,
+                completed INTEGER NOT NULL DEFAULT 0,
+                created_by INTEGER NOT NULL,
+                completed_by INTEGER NULL,
+                FOREIGN KEY (group_id) REFERENCES groups(id),
+                FOREIGN KEY (parent_id) REFERENCES chores(id),
+                FOREIGN KEY (created_by) REFERENCES users(id),
+                FOREIGN KEY (completed_by) REFERENCES users(id)
+            );
+            """
+        )
+        conn.commit()

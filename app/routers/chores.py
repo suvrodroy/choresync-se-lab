@@ -1,0 +1,117 @@
+"""FastAPI router for standalone and composite chore endpoints."""
+
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.repositories.chore_repo import ChoreRepository
+from app.repositories.user_repo import UserRepository
+from app.schemas import (
+    ChoreCompleteRequest,
+    ChoreCreate,
+    ChoreResponse,
+    ChoreSummaryResponse,
+    ErrorResponse,
+)
+from app.services.chore_service import ChoreService
+
+router = APIRouter(tags=["Chores"])
+
+
+def get_chore_service() -> ChoreService:
+    """Dependency provider returning a ChoreService wired to SQLite."""
+    return ChoreService(
+        chore_repo=ChoreRepository(),
+        user_repo=UserRepository(),
+    )
+
+
+@router.post(
+    "/chores",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ChoreResponse,
+    summary="Create a chore or sub-chore",
+    description="Create a standalone chore or attach a child sub-chore to a parent chore within the same group.",
+    responses={
+        400: {"model": ErrorResponse, "description": "Validation error or user is not a group member."},
+        404: {"model": ErrorResponse, "description": "Group, user, or parent chore not found."},
+    },
+)
+def create_chore(
+    payload: ChoreCreate,
+    service: ChoreService = Depends(get_chore_service),
+) -> ChoreResponse:
+    try:
+        created = service.create_chore(
+            group_id=payload.group_id,
+            title=payload.title,
+            created_by=payload.created_by,
+            description=payload.description,
+            difficulty_points=payload.difficulty_points,
+            parent_id=payload.parent_id,
+        )
+        return ChoreResponse(**created)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.get(
+    "/groups/{group_id}/chores",
+    response_model=list[ChoreSummaryResponse],
+    summary="List chores for a group",
+    description="Return all chores in a group with CompositeChore point totals and completion status.",
+    responses={
+        404: {"model": ErrorResponse, "description": "Group not found."},
+    },
+)
+def list_group_chores(
+    group_id: int,
+    service: ChoreService = Depends(get_chore_service),
+) -> list[ChoreSummaryResponse]:
+    try:
+        return [ChoreSummaryResponse(**item) for item in service.list_group_chores(group_id)]
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.get(
+    "/chores/{chore_id}",
+    response_model=ChoreSummaryResponse,
+    summary="Get chore composite summary",
+    description="Retrieve a chore together with its nested sub-chores, aggregated total_points, and composite is_completed state.",
+    responses={
+        404: {"model": ErrorResponse, "description": "Chore not found."},
+    },
+)
+def get_chore(
+    chore_id: int,
+    service: ChoreService = Depends(get_chore_service),
+) -> ChoreSummaryResponse:
+    try:
+        return ChoreSummaryResponse(**service.get_chore_summary(chore_id))
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
+@router.post(
+    "/chores/{chore_id}/complete",
+    response_model=ChoreResponse,
+    summary="Complete a chore",
+    description="Mark a chore as completed by a member of its household group.",
+    responses={
+        400: {"model": ErrorResponse, "description": "Chore already completed, sub-chores incomplete, or user not a member."},
+        404: {"model": ErrorResponse, "description": "Chore or completing user not found."},
+    },
+)
+def complete_chore(
+    chore_id: int,
+    payload: ChoreCompleteRequest,
+    service: ChoreService = Depends(get_chore_service),
+) -> ChoreResponse:
+    try:
+        updated = service.complete_chore(chore_id=chore_id, completed_by=payload.completed_by)
+        return ChoreResponse(**updated)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
