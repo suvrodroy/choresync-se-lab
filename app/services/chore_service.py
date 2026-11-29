@@ -5,6 +5,10 @@ from app.repositories.chore_repo import ChoreRepository
 from app.repositories.user_repo import UserRepository
 
 
+class PrerequisiteNotMetError(Exception):
+    """Raised when attempting to complete a chore whose prerequisites are incomplete."""
+
+
 class ChoreService:
     """Coordinates chore creation, completion, and composite evaluation."""
 
@@ -53,6 +57,27 @@ class ChoreService:
             parent_id=parent_id,
         )
 
+    def add_dependency(self, chore_id: int, depends_on_id: int) -> dict:
+        """Link depends_on_id as a prerequisite for chore_id."""
+        chore = self.chore_repo.get_chore_by_id(chore_id)
+        if chore is None:
+            raise LookupError(f"Chore {chore_id} not found.")
+
+        prereq = self.chore_repo.get_chore_by_id(depends_on_id)
+        if prereq is None:
+            raise LookupError(f"Prerequisite chore {depends_on_id} not found.")
+
+        if chore["group_id"] != prereq["group_id"]:
+            raise ValueError("Chores in a dependency link must belong to the same group.")
+
+        existing = self.chore_repo.get_prerequisites(chore_id)
+        if any(item["id"] == depends_on_id for item in existing):
+            raise ValueError(
+                f"Chore {chore_id} already depends on chore {depends_on_id}."
+            )
+
+        return self.chore_repo.add_dependency(chore_id, depends_on_id)
+
     def complete_chore(self, chore_id: int, completed_by: int) -> dict:
         chore = self.chore_repo.get_chore_by_id(chore_id)
         if chore is None:
@@ -61,6 +86,14 @@ class ChoreService:
             raise ValueError(f"Chore {chore_id} is already completed.")
 
         self._require_group_member(chore["group_id"], completed_by)
+
+        prerequisites = self.chore_repo.get_prerequisites(chore_id)
+        incomplete_prereqs = [p for p in prerequisites if not p["completed"]]
+        if incomplete_prereqs:
+            titles = ", ".join(f"'{p['title']}' (id={p['id']})" for p in incomplete_prereqs)
+            raise PrerequisiteNotMetError(
+                f"Cannot complete chore {chore_id}; incomplete prerequisites: {titles}."
+            )
 
         sub_chores = self.chore_repo.get_sub_chores(chore_id)
         if sub_chores:

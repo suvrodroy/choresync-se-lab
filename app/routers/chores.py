@@ -7,11 +7,13 @@ from app.repositories.user_repo import UserRepository
 from app.schemas import (
     ChoreCompleteRequest,
     ChoreCreate,
+    ChoreDependencyCreate,
+    ChoreDependencyResponse,
     ChoreResponse,
     ChoreSummaryResponse,
     ErrorResponse,
 )
-from app.services.chore_service import ChoreService
+from app.services.chore_service import ChoreService, PrerequisiteNotMetError
 
 router = APIRouter(tags=["Chores"])
 
@@ -94,13 +96,39 @@ def get_chore(
 
 
 @router.post(
+    "/chores/{chore_id}/dependencies",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ChoreDependencyResponse,
+    summary="Add a prerequisite dependency to a chore",
+    description="Require another chore (`depends_on_id`) in the same group to be completed before `chore_id` can be completed.",
+    responses={
+        400: {"model": ErrorResponse, "description": "Chores belong to different groups or dependency already exists."},
+        404: {"model": ErrorResponse, "description": "Target chore or prerequisite chore not found."},
+    },
+)
+def add_chore_dependency(
+    chore_id: int,
+    payload: ChoreDependencyCreate,
+    service: ChoreService = Depends(get_chore_service),
+) -> ChoreDependencyResponse:
+    try:
+        link = service.add_dependency(chore_id=chore_id, depends_on_id=payload.depends_on_id)
+        return ChoreDependencyResponse(**link)
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+
+@router.post(
     "/chores/{chore_id}/complete",
     response_model=ChoreResponse,
     summary="Complete a chore",
-    description="Mark a chore as completed by a member of its household group.",
+    description="Mark a chore as completed by a member of its household group once all prerequisites are complete.",
     responses={
         400: {"model": ErrorResponse, "description": "Chore already completed, sub-chores incomplete, or user not a member."},
         404: {"model": ErrorResponse, "description": "Chore or completing user not found."},
+        409: {"model": ErrorResponse, "description": "Prerequisite chores are not yet completed."},
     },
 )
 def complete_chore(
@@ -111,6 +139,8 @@ def complete_chore(
     try:
         updated = service.complete_chore(chore_id=chore_id, completed_by=payload.completed_by)
         return ChoreResponse(**updated)
+    except PrerequisiteNotMetError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
