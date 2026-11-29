@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}Login & Register — ChoreSync{% endblock %}
+{% block title %}Login — ChoreSync{% endblock %}
 
 {% block content %}
-<div class="grid-2">
-  <section class="card">
-    <h2>Sign In</h2>
+<div class="auth-wrapper">
+  <section class="card auth-card">
+    <h2>Sign In to ChoreSync</h2>
     <form id="login-form" class="form-stack" method="post" action="/login">
       <label for="login-username">Username</label>
       <input id="login-username" name="username" type="text" placeholder="e.g. alice" required>
@@ -14,22 +14,14 @@
 
       <button id="login-submit-btn" class="btn" type="submit">Login</button>
     </form>
-  </section>
 
-  <section class="card">
-    <h2>Create Account</h2>
-    <form id="register-form" class="form-stack" method="post" action="/register">
-      <label for="register-username">Username</label>
-      <input id="register-username" name="username" type="text" placeholder="e.g. bob" required>
+    <div class="chore-meta" style="margin-top:0.85rem;">
+      Demo users: <code>alice</code>, <code>bob</code>, <code>charlie</code> (password: <code>pass123</code>)
+    </div>
 
-      <label for="register-display-name">Display Name</label>
-      <input id="register-display-name" name="display_name" type="text" placeholder="e.g. Bob" required>
-
-      <label for="register-password">Password</label>
-      <input id="register-password" name="password" type="password" placeholder="Choose a password" required>
-
-      <button id="register-submit-btn" class="btn" type="submit">Register &amp; Sign In</button>
-    </form>
+    <div class="auth-footer">
+      New to ChoreSync? <a id="go-to-register" href="/register">Create an account</a>
+    </div>
   </section>
 </div>
 {% endblock %}

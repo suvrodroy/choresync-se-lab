@@ -52,13 +52,15 @@ def _build_services() -> tuple[
 
 def _redirect(
     path: str,
-    notice: str | None = None,
+    msg: str | None = None,
     error: str | None = None,
     **extra_params: str | int,
 ) -> RedirectResponse:
-    params: dict[str, str | int] = {k: v for k, v in extra_params.items() if v is not None}
-    if notice:
-        params["notice"] = notice
+    params: dict[str, str | int] = {
+        k: v for k, v in extra_params.items() if v is not None
+    }
+    if msg:
+        params["msg"] = msg
     if error:
         params["error"] = error
     query = f"?{urlencode(params)}" if params else ""
@@ -99,7 +101,9 @@ def _build_hierarchical_chores(
                 **chore,
                 "depth": depth,
                 "parent_title": parent["title"] if parent else None,
-                "creator_username": creator["username"] if creator else f"user-{chore['created_by']}",
+                "creator_username": (
+                    creator["username"] if creator else f"user-{chore['created_by']}"
+                ),
                 "completer_username": completer["username"] if completer else None,
                 "incomplete_prereqs": incomplete_prereqs,
                 "is_locked": len(incomplete_prereqs) > 0,
@@ -125,7 +129,7 @@ def root_redirect(request: Request) -> RedirectResponse:
 @router.get("/login", response_class=HTMLResponse)
 def login_page(
     request: Request,
-    notice: str | None = Query(default=None),
+    msg: str | None = Query(default=None),
     error: str | None = Query(default=None),
 ):
     user_service, *_ = _build_services()
@@ -134,7 +138,7 @@ def login_page(
     return templates.TemplateResponse(
         request=request,
         name="login.html",
-        context={"current_user": None, "notice": notice, "error": error},
+        context={"current_user": None, "msg": msg, "error": error},
     )
 
 
@@ -148,9 +152,25 @@ def login_submit(
     try:
         user = user_service.authenticate_user(username=username, password=password)
         request.session["user_id"] = user["id"]
-        return _redirect("/groups", notice=f"Welcome back, {user['display_name']}!")
-    except ValueError as exc:
-        return _redirect("/login", error=str(exc))
+        return _redirect("/groups", msg=f"Welcome back, {user['display_name']}!")
+    except ValueError:
+        return _redirect("/login", error="Invalid credentials")
+
+
+@router.get("/register", response_class=HTMLResponse)
+def register_page(
+    request: Request,
+    msg: str | None = Query(default=None),
+    error: str | None = Query(default=None),
+):
+    user_service, *_ = _build_services()
+    if _get_current_user(request, user_service) is not None:
+        return _redirect("/groups")
+    return templates.TemplateResponse(
+        request=request,
+        name="register.html",
+        context={"current_user": None, "msg": msg, "error": error},
+    )
 
 
 @router.post("/register")
@@ -168,22 +188,22 @@ def register_submit(
             password=password,
         )
         request.session["user_id"] = user["id"]
-        return _redirect("/groups", notice=f"Account created for {user['display_name']}!")
+        return _redirect("/groups", msg=f"Account created for {user['display_name']}!")
     except ValueError as exc:
-        return _redirect("/login", error=str(exc))
+        return _redirect("/register", error=str(exc))
 
 
 @router.get("/logout")
 @router.post("/logout")
 def logout_submit(request: Request) -> RedirectResponse:
     request.session.clear()
-    return _redirect("/login", notice="Signed out.")
+    return _redirect("/login", msg="Logged out successfully")
 
 
 @router.get("/groups", response_class=HTMLResponse)
 def groups_lobby(
     request: Request,
-    notice: str | None = Query(default=None),
+    msg: str | None = Query(default=None),
     error: str | None = Query(default=None),
 ):
     user_service, *_ = _build_services()
@@ -198,7 +218,7 @@ def groups_lobby(
         context={
             "current_user": current_user,
             "groups": groups,
-            "notice": notice,
+            "msg": msg,
             "error": error,
         },
     )
@@ -218,7 +238,7 @@ def create_group_submit(
         group = user_service.create_group(name=name, created_by=current_user["id"])
         return _redirect(
             f"/groups/{group['id']}",
-            notice=f"Created group '{group['name']}' (ID: {group['id']}).",
+            msg=f"Created group '{group['name']}' (ID: {group['id']}).",
         )
     except (ValueError, LookupError) as exc:
         return _redirect("/groups", error=str(exc))
@@ -236,8 +256,10 @@ def join_group_submit(
 
     try:
         user_service.add_member_to_group(group_id=group_id, user_id=current_user["id"])
-        return _redirect(f"/groups/{group_id}", notice="Joined group!")
-    except (ValueError, LookupError) as exc:
+        return _redirect(f"/groups/{group_id}", msg="Joined group!")
+    except LookupError:
+        return _redirect("/groups", error="Group not found")
+    except ValueError as exc:
         return _redirect("/groups", error=str(exc))
 
 
@@ -246,7 +268,7 @@ def group_workspace(
     request: Request,
     group_id: int,
     mode: str = Query(default="count"),
-    notice: str | None = Query(default=None),
+    msg: str | None = Query(default=None),
     error: str | None = Query(default=None),
 ):
     user_service, chore_service, stats_service, chore_repo, activity_repo = _build_services()
@@ -256,11 +278,11 @@ def group_workspace(
 
     try:
         group = user_service.get_group(group_id)
-    except LookupError as exc:
-        return _redirect("/groups", error=str(exc))
+    except LookupError:
+        return _redirect("/groups", error="Access denied")
 
     if not any(m["id"] == current_user["id"] for m in group["members"]):
-        return _redirect("/groups", error="You are not a member of that group.")
+        return _redirect("/groups", error="Access denied")
 
     clean_mode = mode if mode in ("count", "weighted") else "count"
     users_by_id = {u["id"]: u for u in user_service.list_users()}
@@ -280,7 +302,7 @@ def group_workspace(
             "leaderboard": leaderboard,
             "activities": activities,
             "mode": clean_mode,
-            "notice": notice,
+            "msg": msg,
             "error": error,
         },
     )
@@ -313,7 +335,7 @@ def create_chore_submit(
         )
         return _redirect(
             f"/groups/{group_id}",
-            notice=f"Created chore '{chore['title']}'.",
+            msg=f"Created chore '{chore['title']}'.",
             mode=mode,
         )
     except (ValueError, LookupError) as exc:
@@ -334,10 +356,12 @@ def add_dependency_submit(
         return _redirect("/login", error="Please sign in first.")
 
     try:
+        if chore_id == depends_on_id:
+            raise ValueError("A chore cannot depend on itself.")
         chore_service.add_dependency(chore_id=chore_id, depends_on_id=depends_on_id)
         return _redirect(
             f"/groups/{group_id}",
-            notice="Prerequisite dependency linked.",
+            msg="Prerequisite dependency linked.",
             mode=mode,
         )
     except (ValueError, LookupError, CircularDependencyError) as exc:
@@ -363,7 +387,7 @@ def complete_chore_submit(
         )
         return _redirect(
             f"/groups/{group_id}",
-            notice=f"Completed '{updated['title']}'.",
+            msg=f"Completed '{updated['title']}'.",
             mode=mode,
         )
     except (ValueError, LookupError, PrerequisiteNotMetError) as exc:

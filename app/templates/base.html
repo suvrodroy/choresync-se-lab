@@ -11,21 +11,20 @@
     <a class="navbar-brand" href="/">ChoreSync</a>
     <div class="navbar-actions">
       {% if current_user %}
-      <a class="nav-link" href="/groups">My Groups</a>
+      <a class="nav-link" id="nav-my-groups" href="/groups">My Groups</a>
       <span class="nav-user" id="nav-username">@{{ current_user.username }}</span>
-      <form method="post" action="/logout" style="margin:0;">
-        <button id="logout-btn" class="btn btn-secondary" type="submit">Logout</button>
-      </form>
+      <a id="logout-btn" class="btn btn-secondary" href="/logout">Logout</a>
       {% else %}
-      <a class="nav-link" href="/login">Login / Register</a>
+      <a class="nav-link" href="/login">Login</a>
+      <a class="nav-link" href="/register">Register</a>
       {% endif %}
       <a class="nav-link" href="/docs">Swagger API</a>
     </div>
   </nav>
 
   <main class="container">
-    {% if notice %}
-    <div id="flash-notice" class="banner banner-notice">{{ notice }}</div>
+    {% if msg %}
+    <div id="flash-notice" class="banner banner-notice">{{ msg }}</div>
     {% endif %}
     {% if error %}
     <div id="flash-error" class="banner banner-error">{{ error }}</div>
