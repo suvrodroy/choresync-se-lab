@@ -10,6 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.database import init_db
 from app.routers import activity, chores, stats, users, web
+from app.seed import seed_demo_data
 
 OPENAPI_TAGS = [
     {
@@ -33,8 +34,9 @@ OPENAPI_TAGS = [
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize SQLite schema on application startup."""
+    """Initialize SQLite schema and seed demo data on application startup."""
     init_db()
+    seed_demo_data()
     yield
 
 

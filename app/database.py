@@ -97,4 +97,12 @@ def init_db(db_path: str | None = None) -> None:
             );
             """
         )
+        user_columns = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "password" not in user_columns:
+            conn.execute(
+                "ALTER TABLE users ADD COLUMN password TEXT DEFAULT 'pass123'"
+            )
         conn.commit()

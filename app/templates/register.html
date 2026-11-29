@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Register — ChoreSync{% endblock %}
+
+{% block content %}
+<div class="auth-wrapper">
+  <section class="card auth-card">
+    <h2>Create Your ChoreSync Account</h2>
+    <form id="register-form" class="form-stack" method="post" action="/register">
+      <label for="register-username">Username</label>
+      <input id="register-username" name="username" type="text" placeholder="e.g. e2e_alice" required>
+
+      <label for="register-display-name">Display Name</label>
+      <input id="register-display-name" name="display_name" type="text" placeholder="e.g. Alice" required>
+
+      <label for="register-password">Password</label>
+      <input id="register-password" name="password" type="password" placeholder="Choose a password" required>
+
+      <button id="register-submit-btn" class="btn" type="submit">Register &amp; Sign In</button>
+    </form>
+
+    <div class="auth-footer">
+      Already have an account? <a id="go-to-login" href="/login">Sign in here</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

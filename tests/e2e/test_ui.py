@@ -1,4 +1,4 @@
-"""Headless Selenium end-to-end tests for ChoreSync session auth and multi-page UI."""
+"""Headless Selenium end-to-end tests for ChoreSync separate auth pages, seeding, and UI."""
 
 import os
 import threading
@@ -15,19 +15,21 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
-from app.database import get_connection, init_db
+from app.database import init_db
 from app.main import app
+from app.seed import seed_demo_data
 
 BASE_URL = "http://127.0.0.1:8765"
 
 
 @pytest.fixture(scope="module")
 def live_server(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None, None]:
-    """Start uvicorn on 127.0.0.1:8765 backed by a temporary SQLite file."""
-    db_file: Path = tmp_path_factory.mktemp("e2e_auth_db") / "test_e2e.db"
+    """Start uvicorn on 127.0.0.1:8765 backed by a seeded temporary SQLite database."""
+    db_file: Path = tmp_path_factory.mktemp("e2e_auth_seed_db") / "test_e2e.db"
     previous_db_path = os.environ.get("DB_PATH")
     os.environ["DB_PATH"] = str(db_file)
     init_db(str(db_file))
+    seed_demo_data(str(db_file))
 
     config = uvicorn.Config(app, host="127.0.0.1", port=8765, log_level="warning")
     server = uvicorn.Server(config)
@@ -58,23 +60,6 @@ def live_server(tmp_path_factory: pytest.TempPathFactory) -> Generator[str, None
         os.environ["DB_PATH"] = previous_db_path
 
 
-@pytest.fixture(autouse=True)
-def clean_db(live_server: str) -> None:
-    """Clear database tables before each E2E test."""
-    with get_connection() as conn:
-        conn.executescript(
-            """
-            DELETE FROM activity_logs;
-            DELETE FROM chore_dependencies;
-            DELETE FROM chores;
-            DELETE FROM group_members;
-            DELETE FROM groups;
-            DELETE FROM users;
-            """
-        )
-        conn.commit()
-
-
 @pytest.fixture
 def driver() -> Generator[webdriver.Chrome, None, None]:
     """Create a headless Chrome WebDriver instance."""
@@ -90,9 +75,17 @@ def driver() -> Generator[webdriver.Chrome, None, None]:
     browser.quit()
 
 
-def _register_and_login(
-    driver: webdriver.Chrome, username: str, display_name: str, password: str
+def _register_via_register_page(
+    driver: webdriver.Chrome,
+    base_url: str,
+    username: str,
+    display_name: str,
+    password: str,
 ) -> None:
+    driver.get(f"{base_url}/register")
+    WebDriverWait(driver, 5).until(
+        EC.presence_of_element_located((By.ID, "register-form"))
+    )
     driver.find_element(By.ID, "register-username").clear()
     driver.find_element(By.ID, "register-username").send_keys(username)
     driver.find_element(By.ID, "register-display-name").clear()
@@ -123,20 +116,24 @@ def _create_chore_in_workspace(
     )
 
 
-def test_multi_user_auth_group_dependency_and_leaderboard_flow(
+def test_e2e_separate_auth_pages_and_group_workflow(
     driver: webdriver.Chrome, live_server: str
 ) -> None:
-    # Unauthenticated / redirects to /login
+    # Unauthenticated / redirects to /login, then follow link to /register
     driver.get(live_server)
     WebDriverWait(driver, 5).until(EC.url_contains("/login"))
+    driver.find_element(By.ID, "go-to-register").click()
+    WebDriverWait(driver, 5).until(EC.url_contains("/register"))
 
-    # (a) Register & log in as Alice, create group "Room 302", create chores & link dependency
-    _register_and_login(driver, "alice", "Alice", "secret123")
+    # (a) Register e2e_alice, create group "E2E Room", create Wash Rice & Cook Rice, link dependency
+    _register_via_register_page(
+        driver, live_server, "e2e_alice", "E2E Alice", "secret123"
+    )
 
-    driver.find_element(By.ID, "create-group-name").send_keys("Room 302")
+    driver.find_element(By.ID, "create-group-name").send_keys("E2E Room")
     driver.find_element(By.ID, "create-group-btn").click()
     WebDriverWait(driver, 5).until(
-        EC.text_to_be_present_in_element((By.ID, "workspace-group-name"), "Room 302")
+        EC.text_to_be_present_in_element((By.ID, "workspace-group-name"), "E2E Room")
     )
     group_id = driver.find_element(By.ID, "workspace-group-id").text.strip()
 
@@ -160,28 +157,37 @@ def test_multi_user_auth_group_dependency_and_leaderboard_flow(
     cook_badge = cook_card.find_element(By.CSS_SELECTOR, "[data-chore-status]")
     assert cook_badge.get_attribute("data-chore-status") == "locked"
     assert "Locked" in cook_badge.text
-    assert not cook_card.find_element(By.CSS_SELECTOR, 'button[type="submit"]').is_enabled()
+    assert not cook_card.find_element(
+        By.CSS_SELECTOR, 'button[type="submit"]'
+    ).is_enabled()
 
-    # (b) Log out as Alice, register & log in as Bob, join Room 302, mark Wash Rice done
-    driver.find_element(By.ID, "logout-btn").click()
+    # (b) Log out via /logout, register e2e_bob, join "E2E Room" by Group ID, mark Wash Rice done
+    driver.get(f"{live_server}/logout")
     WebDriverWait(driver, 5).until(EC.url_contains("/login"))
+    WebDriverWait(driver, 5).until(
+        EC.text_to_be_present_in_element(
+            (By.ID, "flash-notice"), "Logged out successfully"
+        )
+    )
 
-    _register_and_login(driver, "bob", "Bob", "secret456")
+    _register_via_register_page(
+        driver, live_server, "e2e_bob", "E2E Bob", "secret456"
+    )
 
     driver.find_element(By.ID, "join-group-id").send_keys(group_id)
     driver.find_element(By.ID, "join-group-btn").click()
     WebDriverWait(driver, 5).until(
-        EC.text_to_be_present_in_element((By.ID, "workspace-group-name"), "Room 302")
+        EC.text_to_be_present_in_element((By.ID, "workspace-group-name"), "E2E Room")
     )
 
-    # Confirm Room 302 appears on Bob's group lobby too, then reopen workspace
+    # Confirm E2E Room appears on e2e_bob's group lobby, then open workspace
     driver.get(f"{live_server}/groups")
     WebDriverWait(driver, 5).until(
         EC.presence_of_element_located((By.ID, f"open-group-{group_id}"))
     )
     driver.find_element(By.ID, f"open-group-{group_id}").click()
     WebDriverWait(driver, 5).until(
-        EC.text_to_be_present_in_element((By.ID, "workspace-group-name"), "Room 302")
+        EC.text_to_be_present_in_element((By.ID, "workspace-group-name"), "E2E Room")
     )
 
     wash_card = driver.find_element(By.CSS_SELECTOR, '[data-chore-title="Wash Rice"]')
@@ -192,7 +198,7 @@ def test_multi_user_auth_group_dependency_and_leaderboard_flow(
         )
     )
 
-    # (c) Assert Cook Rice unlocked, Bob on leaderboard with 1 completed chore, feed logs both events
+    # (c) Verify Cook Rice unlocks, e2e_bob has 1 completed chore on leaderboard, feed logs both events
     cook_card_after = driver.find_element(
         By.CSS_SELECTOR, '[data-chore-title="Cook Rice"]'
     )
@@ -209,13 +215,13 @@ def test_multi_user_auth_group_dependency_and_leaderboard_flow(
     wash_card_after = driver.find_element(
         By.CSS_SELECTOR, '[data-chore-title="Wash Rice"]'
     )
-    assert "Completed by bob" in wash_card_after.text
+    assert "Completed by e2e_bob" in wash_card_after.text
 
     bob_row = driver.find_element(
-        By.CSS_SELECTOR, '#leaderboard-table tr[data-username="bob"]'
+        By.CSS_SELECTOR, '#leaderboard-table tr[data-username="e2e_bob"]'
     )
     bob_cells = bob_row.find_elements(By.TAG_NAME, "td")
-    assert "bob" in bob_cells[1].text
+    assert "e2e_bob" in bob_cells[1].text
     assert bob_cells[2].text == "1"
 
     feed_text = driver.find_element(By.ID, "activity-feed").text
