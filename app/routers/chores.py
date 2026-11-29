@@ -13,7 +13,11 @@ from app.schemas import (
     ChoreSummaryResponse,
     ErrorResponse,
 )
-from app.services.chore_service import ChoreService, PrerequisiteNotMetError
+from app.services.chore_service import (
+    ChoreService,
+    CircularDependencyError,
+    PrerequisiteNotMetError,
+)
 
 router = APIRouter(tags=["Chores"])
 
@@ -102,7 +106,10 @@ def get_chore(
     summary="Add a prerequisite dependency to a chore",
     description="Require another chore (`depends_on_id`) in the same group to be completed before `chore_id` can be completed.",
     responses={
-        400: {"model": ErrorResponse, "description": "Chores belong to different groups or dependency already exists."},
+        400: {
+            "model": ErrorResponse,
+            "description": "Circular dependency detected, chores belong to different groups, or dependency already exists.",
+        },
         404: {"model": ErrorResponse, "description": "Target chore or prerequisite chore not found."},
     },
 )
@@ -116,7 +123,7 @@ def add_chore_dependency(
         return ChoreDependencyResponse(**link)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ValueError as exc:
+    except (ValueError, CircularDependencyError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
