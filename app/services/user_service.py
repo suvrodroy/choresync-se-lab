@@ -20,11 +20,39 @@ class UserService:
 
         return self.user_repo.create_user(clean_username, clean_display_name)
 
+    def register_user(self, username: str, display_name: str, password: str) -> dict:
+        clean_username = username.strip()
+        clean_display_name = display_name.strip()
+        clean_password = password.strip()
+        if not clean_username or not clean_display_name or not clean_password:
+            raise ValueError("Username, display name, and password must not be empty.")
+
+        if self.user_repo.get_user_by_username(clean_username) is not None:
+            raise ValueError(f"Username '{clean_username}' already exists.")
+
+        return self.user_repo.create_user(
+            clean_username, clean_display_name, password=clean_password
+        )
+
+    def authenticate_user(self, username: str, password: str) -> dict:
+        clean_username = username.strip()
+        user = self.user_repo.get_user_by_username(clean_username)
+        if user is None or user.get("password") != password:
+            raise ValueError("Invalid username or password.")
+        return {
+            "id": user["id"],
+            "username": user["username"],
+            "display_name": user["display_name"],
+        }
+
     def get_user(self, user_id: int) -> dict:
         user = self.user_repo.get_user_by_id(user_id)
         if user is None:
             raise LookupError(f"User {user_id} not found.")
         return user
+
+    def get_user_by_username(self, username: str) -> dict | None:
+        return self.user_repo.get_user_by_username(username.strip())
 
     def list_users(self) -> list[dict]:
         return self.user_repo.list_users()
@@ -47,6 +75,11 @@ class UserService:
             raise LookupError(f"Group {group_id} not found.")
         members = self.user_repo.get_group_members(group_id)
         return {**group, "members": members}
+
+    def get_groups_for_user(self, user_id: int) -> list[dict]:
+        if self.user_repo.get_user_by_id(user_id) is None:
+            raise LookupError(f"User {user_id} not found.")
+        return self.user_repo.get_groups_for_user(user_id)
 
     def add_member_to_group(self, group_id: int, user_id: int) -> dict:
         if self.user_repo.get_group_by_id(group_id) is None:

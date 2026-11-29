@@ -21,3 +21,10 @@
   - Merged `origin/main` (Module 3 dependency engine) into `feature/activity-observer`, resolving schema and SQLite table conflicts in `app/database.py` (`chore_dependencies` + `activity_logs`) and `app/schemas.py`.
   - Merged `origin/feature/leaderboard-strategy` (Module 4 Strategy pattern), resolving conflicts in `app/main.py` (retaining both `stats.router` and `activity.router` with their OpenAPI tags), `app/schemas.py` (retaining `ActivityLogResponse`, `ChoreDependency*`, and `Leaderboard*` schemas), and `README.md` (preserving both bullet points under `## Implemented Modules`).
 - Verified all unit tests across all 5 modules pass together after conflict resolution.
+
+## 2026-11-29 — Session Authentication & Multi-Page Frontend
+
+- Transitioned ChoreSync from a single-page test UI into a session-authenticated 3-page web application (`login.html`, `groups.html`, `group_detail.html`) styled with `app/static/style.css`.
+- Added Starlette `SessionMiddleware` (backed by `itsdangerous`) in `app/main.py`, a default-valued `password` column on `users` in `app/database.py` (preserving existing unit test signatures), and `register_user` / `authenticate_user` / `get_groups_for_user` methods in `UserRepository` and `UserService`.
+- Mounted REST API routers under `/api` so Swagger `/docs` stays clean and never collides with HTML browser routes (`/groups`, `/groups/{group_id}`), keeping all HTML routes `include_in_schema=False`.
+- Updated `tests/e2e/test_ui.py` to exercise the full multi-user session flow (Alice registers, creates `"Room 302"`, creates dependent chores; Bob registers, joins by Group ID, completes `"Wash Rice"`, unlocking `"Cook Rice"` and updating Bob's leaderboard & activity feed).

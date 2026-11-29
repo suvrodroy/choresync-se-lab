@@ -9,11 +9,13 @@ class UserRepository:
     def __init__(self, db_path: str | None = None) -> None:
         self.db_path = db_path
 
-    def create_user(self, username: str, display_name: str) -> dict:
+    def create_user(
+        self, username: str, display_name: str, password: str = "pass123"
+    ) -> dict:
         with get_connection(self.db_path) as conn:
             cursor = conn.execute(
-                "INSERT INTO users (username, display_name) VALUES (?, ?)",
-                (username, display_name),
+                "INSERT INTO users (username, display_name, password) VALUES (?, ?, ?)",
+                (username, display_name, password),
             )
             conn.commit()
             row = conn.execute(
@@ -33,7 +35,7 @@ class UserRepository:
     def get_user_by_username(self, username: str) -> dict | None:
         with get_connection(self.db_path) as conn:
             row = conn.execute(
-                "SELECT id, username, display_name FROM users WHERE username = ?",
+                "SELECT id, username, display_name, password FROM users WHERE username = ?",
                 (username,),
             ).fetchone()
             return dict(row) if row else None
@@ -65,6 +67,32 @@ class UserRepository:
                 (group_id,),
             ).fetchone()
             return dict(row) if row else None
+
+    def list_groups(self) -> list[dict]:
+        with get_connection(self.db_path) as conn:
+            rows = conn.execute(
+                "SELECT id, name, created_by FROM groups ORDER BY id"
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def get_groups_for_user(self, user_id: int) -> list[dict]:
+        with get_connection(self.db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT g.id, g.name, g.created_by,
+                       (
+                           SELECT COUNT(*)
+                           FROM group_members gm_all
+                           WHERE gm_all.group_id = g.id
+                       ) AS member_count
+                FROM groups g
+                INNER JOIN group_members gm ON gm.group_id = g.id
+                WHERE gm.user_id = ?
+                ORDER BY g.id
+                """,
+                (user_id,),
+            ).fetchall()
+            return [dict(row) for row in rows]
 
     def add_member(self, group_id: int, user_id: int) -> dict:
         with get_connection(self.db_path) as conn:

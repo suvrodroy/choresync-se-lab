@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}ChoreSync{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a class="navbar-brand" href="/">ChoreSync</a>
+    <div class="navbar-actions">
+      {% if current_user %}
+      <a class="nav-link" href="/groups">My Groups</a>
+      <span class="nav-user" id="nav-username">@{{ current_user.username }}</span>
+      <form method="post" action="/logout" style="margin:0;">
+        <button id="logout-btn" class="btn btn-secondary" type="submit">Logout</button>
+      </form>
+      {% else %}
+      <a class="nav-link" href="/login">Login / Register</a>
+      {% endif %}
+      <a class="nav-link" href="/docs">Swagger API</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    {% if notice %}
+    <div id="flash-notice" class="banner banner-notice">{{ notice }}</div>
+    {% endif %}
+    {% if error %}
+    <div id="flash-error" class="banner banner-error">{{ error }}</div>
+    {% endif %}
+
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>
