@@ -4,7 +4,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.services.chore_service import ChoreService, PrerequisiteNotMetError
+from app.services.chore_service import (
+    ChoreService,
+    CircularDependencyError,
+    PrerequisiteNotMetError,
+)
 
 
 @pytest.fixture
@@ -109,3 +113,64 @@ def test_complete_chore_succeeds_once_prerequisite_completed(
     assert result["completed"] is True
     assert result["completed_by"] == 2
     mock_chore_repo.mark_completed.assert_called_once_with(2, 2)
+
+
+def test_add_dependency_self_cycle_raises(
+    chore_service: ChoreService,
+    mock_chore_repo: MagicMock,
+) -> None:
+    chore_a = _make_chore(1, "Sweep floor")
+    mock_chore_repo.get_chore_by_id.return_value = chore_a
+    mock_chore_repo.get_prerequisites.return_value = []
+
+    with pytest.raises(CircularDependencyError):
+        chore_service.add_dependency(chore_id=1, depends_on_id=1)
+
+    mock_chore_repo.add_dependency.assert_not_called()
+
+
+def test_add_dependency_direct_cycle_raises(
+    chore_service: ChoreService,
+    mock_chore_repo: MagicMock,
+) -> None:
+    chore_a = _make_chore(1, "Sweep floor")
+    chore_b = _make_chore(2, "Mop floor")
+    mock_chore_repo.get_chore_by_id.side_effect = lambda cid: {
+        1: chore_a,
+        2: chore_b,
+    }.get(cid)
+    # Existing link: A (1) depends on B (2). Adding B (2) -> A (1) forms A -> B -> A.
+    mock_chore_repo.get_prerequisites.side_effect = lambda cid: {
+        1: [chore_b],
+        2: [],
+    }.get(cid, [])
+
+    with pytest.raises(CircularDependencyError):
+        chore_service.add_dependency(chore_id=2, depends_on_id=1)
+
+    mock_chore_repo.add_dependency.assert_not_called()
+
+
+def test_add_dependency_transitive_cycle_raises(
+    chore_service: ChoreService,
+    mock_chore_repo: MagicMock,
+) -> None:
+    chore_a = _make_chore(1, "Task A")
+    chore_b = _make_chore(2, "Task B")
+    chore_c = _make_chore(3, "Task C")
+    mock_chore_repo.get_chore_by_id.side_effect = lambda cid: {
+        1: chore_a,
+        2: chore_b,
+        3: chore_c,
+    }.get(cid)
+    # Existing chain: A (1) -> B (2) -> C (3). Adding C (3) -> A (1) forms A -> B -> C -> A.
+    mock_chore_repo.get_prerequisites.side_effect = lambda cid: {
+        1: [chore_b],
+        2: [chore_c],
+        3: [],
+    }.get(cid, [])
+
+    with pytest.raises(CircularDependencyError):
+        chore_service.add_dependency(chore_id=3, depends_on_id=1)
+
+    mock_chore_repo.add_dependency.assert_not_called()
