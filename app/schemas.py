@@ -227,3 +227,41 @@ class ChoreSummaryResponse(ChoreResponse):
 
 
 ChoreSummaryResponse.model_rebuild()
+
+
+class ActivityLogResponse(BaseModel):
+    """Response payload representing an activity feed event or unlock alert."""
+
+    id: int = Field(..., ge=1, description="Unique numeric activity log ID.", examples=[1])
+    group_id: int = Field(..., ge=1, description="Household group ID.", examples=[1])
+    actor_id: int = Field(..., ge=1, description="User ID who triggered the event.", examples=[2])
+    chore_id: int = Field(..., ge=1, description="Related chore ID.", examples=[10])
+    event_type: str = Field(
+        ...,
+        description="Event classification such as 'CHORE_COMPLETED' or 'UNLOCKED'.",
+        examples=["CHORE_COMPLETED"],
+    )
+    message: str = Field(
+        ...,
+        description="Human-readable description of the activity event.",
+        examples=["Chore 'Sweep floor' completed by user 2."],
+    )
+    created_at: str = Field(
+        ...,
+        description="UTC timestamp when the event was recorded.",
+        examples=["2026-11-29 14:10:00"],
+    )
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "id": 1,
+                "group_id": 1,
+                "actor_id": 2,
+                "chore_id": 10,
+                "event_type": "CHORE_COMPLETED",
+                "message": "Chore 'Sweep floor' completed by user 2.",
+                "created_at": "2026-11-29 14:10:00",
+            }
+        }
+    )

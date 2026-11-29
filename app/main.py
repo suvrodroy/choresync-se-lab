@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.database import init_db
-from app.routers import chores, users
+from app.routers import activity, chores, users
 
 OPENAPI_TAGS = [
     {
@@ -15,6 +15,10 @@ OPENAPI_TAGS = [
     {
         "name": "Chores",
         "description": "Create standalone or composite sub-chores, inspect aggregated points, and record completions.",
+    },
+    {
+        "name": "Activity",
+        "description": "Inspect group activity feeds and dependent chore unlock notifications.",
     },
 ]
 
@@ -36,3 +40,4 @@ app = FastAPI(
 
 app.include_router(users.router)
 app.include_router(chores.router)
+app.include_router(activity.router)

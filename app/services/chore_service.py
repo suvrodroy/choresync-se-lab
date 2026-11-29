@@ -1,6 +1,7 @@
 """Business logic service for standalone and composite chores."""
 
 from app.patterns.composite import ChoreComponent, CompositeChore, SingleChore
+from app.patterns.observer import ChoreEventPublisher
 from app.repositories.chore_repo import ChoreRepository
 from app.repositories.user_repo import UserRepository
 
@@ -8,9 +9,15 @@ from app.repositories.user_repo import UserRepository
 class ChoreService:
     """Coordinates chore creation, completion, and composite evaluation."""
 
-    def __init__(self, chore_repo: ChoreRepository, user_repo: UserRepository) -> None:
+    def __init__(
+        self,
+        chore_repo: ChoreRepository,
+        user_repo: UserRepository,
+        publisher: ChoreEventPublisher | None = None,
+    ) -> None:
         self.chore_repo = chore_repo
         self.user_repo = user_repo
+        self.publisher = publisher
 
     def _require_group_member(self, group_id: int, user_id: int) -> None:
         if self.user_repo.get_group_by_id(group_id) is None:
@@ -73,6 +80,15 @@ class ChoreService:
         updated = self.chore_repo.mark_completed(chore_id, completed_by)
         if updated is None:
             raise LookupError(f"Chore {chore_id} not found.")
+
+        if self.publisher is not None:
+            self.publisher.notify(
+                {
+                    "event_type": "CHORE_COMPLETED",
+                    "chore": updated,
+                    "actor_id": completed_by,
+                }
+            )
         return updated
 
     def build_chore_component(self, chore_id: int) -> ChoreComponent:
