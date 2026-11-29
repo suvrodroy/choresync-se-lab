@@ -9,12 +9,10 @@ class ChoreComponent(ABC):
     @abstractmethod
     def total_points(self) -> int:
         """Calculate total difficulty points for this chore component."""
-        raise NotImplementedError("total_points is not implemented yet")
 
     @abstractmethod
     def is_completed(self) -> bool:
         """Return whether this chore component is fully completed."""
-        raise NotImplementedError("is_completed is not implemented yet")
 
 
 class SingleChore(ChoreComponent):
@@ -32,13 +30,21 @@ class SingleChore(ChoreComponent):
         completed_by: int | None = None,
         parent_id: int | None = None,
     ) -> None:
-        raise NotImplementedError("SingleChore.__init__ is not implemented yet")
+        self.chore_id = chore_id
+        self.title = title
+        self.difficulty_points = difficulty_points
+        self.completed = bool(completed)
+        self.description = description
+        self.group_id = group_id
+        self.created_by = created_by
+        self.completed_by = completed_by
+        self.parent_id = parent_id
 
     def total_points(self) -> int:
-        raise NotImplementedError("SingleChore.total_points is not implemented yet")
+        return self.difficulty_points
 
     def is_completed(self) -> bool:
-        raise NotImplementedError("SingleChore.is_completed is not implemented yet")
+        return self.completed
 
 
 class CompositeChore(ChoreComponent):
@@ -55,18 +61,27 @@ class CompositeChore(ChoreComponent):
         parent_id: int | None = None,
         children: list[ChoreComponent] | None = None,
     ) -> None:
-        raise NotImplementedError("CompositeChore.__init__ is not implemented yet")
+        self.chore_id = chore_id
+        self.title = title
+        self.description = description
+        self.group_id = group_id
+        self.created_by = created_by
+        self.completed_by = completed_by
+        self.parent_id = parent_id
+        self.children: list[ChoreComponent] = list(children) if children else []
 
     def add(self, component: ChoreComponent) -> None:
         """Attach a child chore component."""
-        raise NotImplementedError("CompositeChore.add is not implemented yet")
+        self.children.append(component)
 
     def remove(self, component: ChoreComponent) -> None:
         """Detach a child chore component."""
-        raise NotImplementedError("CompositeChore.remove is not implemented yet")
+        self.children.remove(component)
 
     def total_points(self) -> int:
-        raise NotImplementedError("CompositeChore.total_points is not implemented yet")
+        return sum(child.total_points() for child in self.children)
 
     def is_completed(self) -> bool:
-        raise NotImplementedError("CompositeChore.is_completed is not implemented yet")
+        if not self.children:
+            return False
+        return all(child.is_completed() for child in self.children)

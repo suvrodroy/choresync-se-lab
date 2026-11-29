@@ -1,6 +1,6 @@
 """Business logic service for standalone and composite chores."""
 
-from app.patterns.composite import ChoreComponent
+from app.patterns.composite import ChoreComponent, CompositeChore, SingleChore
 from app.repositories.chore_repo import ChoreRepository
 from app.repositories.user_repo import UserRepository
 
@@ -12,6 +12,14 @@ class ChoreService:
         self.chore_repo = chore_repo
         self.user_repo = user_repo
 
+    def _require_group_member(self, group_id: int, user_id: int) -> None:
+        if self.user_repo.get_group_by_id(group_id) is None:
+            raise LookupError(f"Group {group_id} not found.")
+        if self.user_repo.get_user_by_id(user_id) is None:
+            raise LookupError(f"User {user_id} not found.")
+        if not self.user_repo.is_member(group_id, user_id):
+            raise ValueError(f"User {user_id} is not a member of group {group_id}.")
+
     def create_chore(
         self,
         group_id: int,
@@ -21,16 +29,100 @@ class ChoreService:
         difficulty_points: int = 1,
         parent_id: int | None = None,
     ) -> dict:
-        raise NotImplementedError("ChoreService.create_chore is not implemented yet")
+        clean_title = title.strip()
+        if not clean_title:
+            raise ValueError("Chore title must not be empty.")
+        if difficulty_points < 1:
+            raise ValueError("Difficulty points must be at least 1.")
+
+        self._require_group_member(group_id, created_by)
+
+        if parent_id is not None:
+            parent = self.chore_repo.get_chore_by_id(parent_id)
+            if parent is None:
+                raise LookupError(f"Parent chore {parent_id} not found.")
+            if parent["group_id"] != group_id:
+                raise ValueError("Parent chore must belong to the same group.")
+
+        return self.chore_repo.create_chore(
+            group_id=group_id,
+            title=clean_title,
+            created_by=created_by,
+            description=description.strip(),
+            difficulty_points=difficulty_points,
+            parent_id=parent_id,
+        )
 
     def complete_chore(self, chore_id: int, completed_by: int) -> dict:
-        raise NotImplementedError("ChoreService.complete_chore is not implemented yet")
+        chore = self.chore_repo.get_chore_by_id(chore_id)
+        if chore is None:
+            raise LookupError(f"Chore {chore_id} not found.")
+        if chore["completed"]:
+            raise ValueError(f"Chore {chore_id} is already completed.")
+
+        self._require_group_member(chore["group_id"], completed_by)
+
+        sub_chores = self.chore_repo.get_sub_chores(chore_id)
+        if sub_chores:
+            component = self.build_chore_component(chore_id)
+            if not component.is_completed():
+                raise ValueError(
+                    f"Cannot mark composite chore {chore_id} completed while sub-chores remain incomplete."
+                )
+
+        updated = self.chore_repo.mark_completed(chore_id, completed_by)
+        if updated is None:
+            raise LookupError(f"Chore {chore_id} not found.")
+        return updated
 
     def build_chore_component(self, chore_id: int) -> ChoreComponent:
-        raise NotImplementedError("ChoreService.build_chore_component is not implemented yet")
+        chore = self.chore_repo.get_chore_by_id(chore_id)
+        if chore is None:
+            raise LookupError(f"Chore {chore_id} not found.")
+
+        sub_chores = self.chore_repo.get_sub_chores(chore_id)
+        if not sub_chores:
+            return SingleChore(
+                chore_id=chore["id"],
+                title=chore["title"],
+                difficulty_points=chore["difficulty_points"],
+                completed=chore["completed"],
+                description=chore["description"],
+                group_id=chore["group_id"],
+                created_by=chore["created_by"],
+                completed_by=chore["completed_by"],
+                parent_id=chore["parent_id"],
+            )
+
+        composite = CompositeChore(
+            chore_id=chore["id"],
+            title=chore["title"],
+            description=chore["description"],
+            group_id=chore["group_id"],
+            created_by=chore["created_by"],
+            completed_by=chore["completed_by"],
+            parent_id=chore["parent_id"],
+        )
+        for sub in sub_chores:
+            composite.add(self.build_chore_component(sub["id"]))
+        return composite
 
     def get_chore_summary(self, chore_id: int) -> dict:
-        raise NotImplementedError("ChoreService.get_chore_summary is not implemented yet")
+        chore = self.chore_repo.get_chore_by_id(chore_id)
+        if chore is None:
+            raise LookupError(f"Chore {chore_id} not found.")
+
+        component = self.build_chore_component(chore_id)
+        sub_chores = self.chore_repo.get_sub_chores(chore_id)
+        return {
+            **chore,
+            "total_points": component.total_points(),
+            "is_completed": component.is_completed(),
+            "sub_chores": [self.get_chore_summary(sub["id"]) for sub in sub_chores],
+        }
 
     def list_group_chores(self, group_id: int) -> list[dict]:
-        raise NotImplementedError("ChoreService.list_group_chores is not implemented yet")
+        if self.user_repo.get_group_by_id(group_id) is None:
+            raise LookupError(f"Group {group_id} not found.")
+        chores = self.chore_repo.list_chores_by_group(group_id)
+        return [self.get_chore_summary(chore["id"]) for chore in chores]

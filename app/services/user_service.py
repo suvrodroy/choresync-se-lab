@@ -10,19 +10,50 @@ class UserService:
         self.user_repo = user_repo
 
     def create_user(self, username: str, display_name: str) -> dict:
-        raise NotImplementedError("UserService.create_user is not implemented yet")
+        clean_username = username.strip()
+        clean_display_name = display_name.strip()
+        if not clean_username or not clean_display_name:
+            raise ValueError("Username and display name must not be empty.")
+
+        if self.user_repo.get_user_by_username(clean_username) is not None:
+            raise ValueError(f"Username '{clean_username}' already exists.")
+
+        return self.user_repo.create_user(clean_username, clean_display_name)
 
     def get_user(self, user_id: int) -> dict:
-        raise NotImplementedError("UserService.get_user is not implemented yet")
+        user = self.user_repo.get_user_by_id(user_id)
+        if user is None:
+            raise LookupError(f"User {user_id} not found.")
+        return user
 
     def list_users(self) -> list[dict]:
-        raise NotImplementedError("UserService.list_users is not implemented yet")
+        return self.user_repo.list_users()
 
     def create_group(self, name: str, created_by: int) -> dict:
-        raise NotImplementedError("UserService.create_group is not implemented yet")
+        clean_name = name.strip()
+        if not clean_name:
+            raise ValueError("Group name must not be empty.")
+
+        if self.user_repo.get_user_by_id(created_by) is None:
+            raise LookupError(f"User {created_by} not found.")
+
+        group = self.user_repo.create_group(clean_name, created_by)
+        self.user_repo.add_member(group["id"], created_by)
+        return group
 
     def get_group(self, group_id: int) -> dict:
-        raise NotImplementedError("UserService.get_group is not implemented yet")
+        group = self.user_repo.get_group_by_id(group_id)
+        if group is None:
+            raise LookupError(f"Group {group_id} not found.")
+        members = self.user_repo.get_group_members(group_id)
+        return {**group, "members": members}
 
     def add_member_to_group(self, group_id: int, user_id: int) -> dict:
-        raise NotImplementedError("UserService.add_member_to_group is not implemented yet")
+        if self.user_repo.get_group_by_id(group_id) is None:
+            raise LookupError(f"Group {group_id} not found.")
+        if self.user_repo.get_user_by_id(user_id) is None:
+            raise LookupError(f"User {user_id} not found.")
+        if self.user_repo.is_member(group_id, user_id):
+            raise ValueError(f"User {user_id} is already a member of group {group_id}.")
+
+        return self.user_repo.add_member(group_id, user_id)
