@@ -265,3 +265,32 @@ class ActivityLogResponse(BaseModel):
             }
         }
     )
+
+
+class ChoreDependencyCreate(BaseModel):
+    """Request payload for linking a prerequisite chore."""
+
+    depends_on_id: int = Field(
+        ...,
+        ge=1,
+        description="ID of the prerequisite chore that must be completed first.",
+        examples=[1],
+    )
+
+    model_config = ConfigDict(json_schema_extra={"example": {"depends_on_id": 1}})
+
+
+class ChoreDependencyResponse(BaseModel):
+    """Response payload confirming a chore prerequisite link."""
+
+    chore_id: int = Field(..., description="Dependent chore ID.", examples=[2])
+    depends_on_id: int = Field(..., description="Prerequisite chore ID.", examples=[1])
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "chore_id": 2,
+                "depends_on_id": 1,
+            }
+        }
+    )

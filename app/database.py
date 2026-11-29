@@ -67,6 +67,14 @@ def init_db(db_path: str | None = None) -> None:
                 FOREIGN KEY (completed_by) REFERENCES users(id)
             );
 
+            CREATE TABLE IF NOT EXISTS chore_dependencies (
+                chore_id INTEGER NOT NULL,
+                depends_on_id INTEGER NOT NULL,
+                PRIMARY KEY (chore_id, depends_on_id),
+                FOREIGN KEY (chore_id) REFERENCES chores(id),
+                FOREIGN KEY (depends_on_id) REFERENCES chores(id)
+            );
+
             CREATE TABLE IF NOT EXISTS activity_logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 group_id INTEGER NOT NULL,
