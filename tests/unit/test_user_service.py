@@ -152,3 +152,52 @@ def test_add_member_duplicate_raises(
         user_service.add_member_to_group(group_id=10, user_id=2)
 
     mock_user_repo.add_member.assert_not_called()
+
+
+def test_register_and_authenticate_user_success(
+    user_service: UserService, mock_user_repo: MagicMock
+) -> None:
+    mock_user_repo.get_user_by_username.return_value = None
+    mock_user_repo.create_user.return_value = {
+        "id": 1,
+        "username": "alice",
+        "display_name": "Alice",
+    }
+
+    registered = user_service.register_user("alice", "Alice", "secret123")
+    assert registered["username"] == "alice"
+    mock_user_repo.create_user.assert_called_once_with(
+        "alice", "Alice", password="secret123"
+    )
+
+    mock_user_repo.get_user_by_username.return_value = {
+        "id": 1,
+        "username": "alice",
+        "display_name": "Alice",
+        "password": "secret123",
+    }
+    authed = user_service.authenticate_user("alice", "secret123")
+    assert authed == {"id": 1, "username": "alice", "display_name": "Alice"}
+
+    with pytest.raises(ValueError, match="Invalid username or password"):
+        user_service.authenticate_user("alice", "wrongpass")
+
+
+def test_get_groups_for_user_returns_groups_or_raises(
+    user_service: UserService, mock_user_repo: MagicMock
+) -> None:
+    mock_user_repo.get_user_by_id.return_value = None
+    with pytest.raises(LookupError):
+        user_service.get_groups_for_user(999)
+
+    mock_user_repo.get_user_by_id.return_value = {
+        "id": 1,
+        "username": "alice",
+        "display_name": "Alice",
+    }
+    mock_user_repo.get_groups_for_user.return_value = [
+        {"id": 1, "name": "Room 302", "created_by": 1, "member_count": 2}
+    ]
+    groups = user_service.get_groups_for_user(1)
+    assert len(groups) == 1
+    assert groups[0]["name"] == "Room 302"

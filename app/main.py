@@ -1,11 +1,15 @@
 """FastAPI application entrypoint for ChoreSync."""
 
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.sessions import SessionMiddleware
 
 from app.database import init_db
-from app.routers import activity, chores, stats, users
+from app.routers import activity, chores, stats, users, web
 
 OPENAPI_TAGS = [
     {
@@ -42,7 +46,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.include_router(users.router)
-app.include_router(chores.router)
-app.include_router(stats.router)
-app.include_router(activity.router)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=os.getenv("SESSION_SECRET", "choresync-dev-secret-key"),
+)
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+app.include_router(web.router)
+app.include_router(users.router, prefix="/api")
+app.include_router(chores.router, prefix="/api")
+app.include_router(stats.router, prefix="/api")
+app.include_router(activity.router, prefix="/api")

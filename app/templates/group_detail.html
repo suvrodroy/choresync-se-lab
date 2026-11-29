@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}{{ group.name }} — ChoreSync{% endblock %}
+
+{% block content %}
+<section class="card workspace-header">
+  <div>
+    <h1 id="workspace-group-name">{{ group.name }}</h1>
+    <div class="chore-meta">
+      Share Group ID <strong id="workspace-group-id">{{ group.id }}</strong> with roommates so they can join.
+    </div>
+  </div>
+  <div style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center;">
+    {% for member in group.members %}
+    <span class="badge badge-unlocked">@{{ member.username }} ({{ member.display_name }})</span>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <h2>Create Chore</h2>
+    <form id="create-chore-form" class="form-stack" method="post" action="/groups/{{ group.id }}/chores">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <label for="chore-title">Title</label>
+      <input id="chore-title" name="title" type="text" placeholder="e.g. Wash Rice" required>
+
+      <label for="chore-description">Description</label>
+      <input id="chore-description" name="description" type="text" placeholder="Optional details">
+
+      <label for="chore-points">Difficulty Points</label>
+      <input id="chore-points" name="difficulty_points" type="number" min="1" max="100" value="3" required>
+
+      <label for="chore-parent">Parent Chore (Optional Sub-chore)</label>
+      <select id="chore-parent" name="parent_id">
+        <option value="">None (Standalone Chore)</option>
+        {% for c in all_chores %}
+        <option value="{{ c.id }}">{{ c.title }}</option>
+        {% endfor %}
+      </select>
+
+      <button id="create-chore-btn" class="btn" type="submit">Create Chore</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Link Prerequisite Dependency</h2>
+    {% if all_chores|length >= 2 %}
+    <form id="add-dependency-form" class="form-stack" method="post" action="/groups/{{ group.id }}/dependencies">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <label for="dep-chore-id">Chore (Locked Until Prerequisite Finishes)</label>
+      <select id="dep-chore-id" name="chore_id" required>
+        {% for c in all_chores %}
+        <option value="{{ c.id }}">{{ c.title }}</option>
+        {% endfor %}
+      </select>
+
+      <label for="dep-depends-on-id">Depends On (Prerequisite)</label>
+      <select id="dep-depends-on-id" name="depends_on_id" required>
+        {% for c in all_chores %}
+        <option value="{{ c.id }}">{{ c.title }}</option>
+        {% endfor %}
+      </select>
+
+      <button id="add-dependency-btn" class="btn" type="submit">Link Prerequisite</button>
+    </form>
+    {% else %}
+    <p class="empty">Create at least two chores in this group to link prerequisites.</p>
+    {% endif %}
+  </div>
+</section>
+
+<section class="card" id="chore-board" style="margin-bottom:1.25rem;">
+  <h2>Chore Board</h2>
+  {% if hierarchical_chores %}
+    {% for chore in hierarchical_chores %}
+    <div
+      id="chore-card-{{ chore.id }}"
+      data-chore-title="{{ chore.title }}"
+      class="chore-item {% if chore.depth > 0 %}chore-sub{% endif %}"
+    >
+      <div class="chore-row">
+        <div>
+          <strong>{{ chore.title }}</strong>
+          {% if chore.parent_title %}
+          <span class="chore-meta">(Sub-chore of {{ chore.parent_title }})</span>
+          {% endif %}
+          <span class="badge badge-points">{{ chore.total_points }} pts</span>
+        </div>
+
+        <div style="display:flex; gap:0.5rem; align-items:center;">
+          {% if chore.completed %}
+          <span class="badge badge-done" data-chore-status="completed">Completed</span>
+          {% elif chore.is_locked %}
+          <span class="badge badge-locked" data-chore-status="locked">
+            Locked (Waiting on: {{ chore.incomplete_prereqs | map(attribute='title') | join(', ') }})
+          </span>
+          {% else %}
+          <span class="badge badge-unlocked" data-chore-status="unlocked">Unlocked</span>
+          {% endif %}
+
+          {% if not chore.completed %}
+          <form method="post" action="/groups/{{ group.id }}/chores/{{ chore.id }}/complete" style="margin:0;">
+            <input type="hidden" name="mode" value="{{ mode }}">
+            <button
+              id="mark-done-btn-{{ chore.id }}"
+              class="btn btn-sm"
+              type="submit"
+              {% if chore.is_locked %}disabled{% endif %}
+            >
+              Mark Done
+            </button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if chore.description %}
+      <div class="chore-meta">{{ chore.description }}</div>
+      {% endif %}
+
+      <div class="chore-meta">
+        Created by <strong>{{ chore.creator_username }}</strong>
+        {% if chore.completer_username %}
+        &bull; Completed by <strong>{{ chore.completer_username }}</strong>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <p class="empty">No chores created in {{ group.name }} yet.</p>
+  {% endif %}
+</section>
+
+<section class="grid-2">
+  <div class="card" id="leaderboard-section">
+    <h2>Contribution Leaderboard</h2>
+    <div class="mode-tabs">
+      <a
+        id="mode-count-link"
+        class="mode-tab {% if mode == 'count' %}active{% endif %}"
+        href="/groups/{{ group.id }}?mode=count"
+      >Count</a>
+      <a
+        id="mode-weighted-link"
+        class="mode-tab {% if mode == 'weighted' %}active{% endif %}"
+        href="/groups/{{ group.id }}?mode=weighted"
+      >Weighted</a>
+    </div>
+    {% if leaderboard %}
+    <table id="leaderboard-table">
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Member</th>
+          <th>Chores</th>
+          <th>Points</th>
+          <th>Score</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in leaderboard %}
+        <tr data-username="{{ entry.username }}">
+          <td>#{{ entry.rank }}</td>
+          <td>{{ entry.display_name }} (@{{ entry.username }})</td>
+          <td>{{ entry.completed_count }}</td>
+          <td>{{ entry.total_points }}</td>
+          <td><strong>{{ entry.score }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">No members yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card" id="activity-section">
+    <h2>Activity &amp; Unlock Feed</h2>
+    {% if activities %}
+    <ul class="feed" id="activity-feed">
+      {% for act in activities %}
+      <li>
+        <span class="badge {% if act.event_type == 'UNLOCKED' %}badge-done{% else %}badge-unlocked{% endif %}">
+          {{ act.event_type }}
+        </span>
+        {{ act.message }}
+        <div class="chore-meta">{{ act.created_at }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty" id="activity-feed">No activity recorded yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
