@@ -173,6 +173,7 @@ def register_submit(
         return _redirect("/login", error=str(exc))
 
 
+@router.get("/logout")
 @router.post("/logout")
 def logout_submit(request: Request) -> RedirectResponse:
     request.session.clear()
